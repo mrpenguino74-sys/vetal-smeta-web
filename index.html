@@ -99,7 +99,7 @@
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-600 mb-1">Телефон</label>
-              <input data-field="phone" type="text" placeholder="+7 900 000-00-00" class="header-input w-full px-3 py-2 text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-[#E08E79]" />
+              <input data-field="phone" type="tel" inputmode="tel" maxlength="18" placeholder="+7 (900) 000-00-00" class="header-input w-full px-3 py-2 text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-[#E08E79]" />
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-600 mb-1">Дата мероприятия</label>
@@ -797,29 +797,29 @@
 
         let currRow = 6;
         infData.forEach(rd => {
-          ws.getRow(currRow).height = 26;
+          ws.getRow(currRow).height = 28;
           ws.mergeCells(currRow, 1, currRow, 2);
           ws.mergeCells(currRow, 4, currRow, 5);
           ws.mergeCells(currRow, 6, currRow, 7);
 
           const c1 = ws.getCell(currRow, 1);
           c1.value = rd[0];
-          c1.font = { name: 'Montserrat', size: 9, bold: true };
+          c1.font = { name: 'Montserrat', size: 11, bold: true };
           c1.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
 
           const c3 = ws.getCell(currRow, 3);
           c3.value = rd[1];
-          c3.font = { name: 'Montserrat', size: 9 };
+          c3.font = { name: 'Montserrat', size: 11 };
           c3.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
 
           const c4 = ws.getCell(currRow, 4);
           c4.value = rd[2];
-          c4.font = { name: 'Montserrat', size: 9, bold: true };
+          c4.font = { name: 'Montserrat', size: 11, bold: true };
           c4.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
 
           const c6 = ws.getCell(currRow, 6);
           c6.value = rd[3];
-          c6.font = { name: 'Montserrat', size: 9 };
+          c6.font = { name: 'Montserrat', size: 11 };
           c6.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
 
           for (let col = 1; col <= 7; col++) {
@@ -858,6 +858,7 @@
         kitchenItems.forEach(item => {
           if (item.category !== lastCat) {
             lastCat = item.category;
+            idx = 1;
             currRow++;
             ws.mergeCells(currRow, 1, currRow, 7);
             ws.getRow(currRow).height = 18;
@@ -877,7 +878,22 @@
           ws.mergeCells(currRow, 2, currRow, 3);
 
           const c1 = ws.getCell(currRow, 1); c1.value = idx; c1.font = { name: 'Montserrat', size: 9 }; c1.alignment = { horizontal: 'center', vertical: 'middle' };
-          const c2 = ws.getCell(currRow, 2); c2.value = item.name; c2.font = { name: 'Montserrat', size: 9 }; c2.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+          const c2 = ws.getCell(currRow, 2);
+          const nameLines = String(item.name).split('\n');
+          const boldLines = [];
+          const normalLines = [];
+          nameLines.forEach((ln, li) => {
+            if (li === 0 || (normalLines.length === 0 && /^\d+\s*шт\.?$/i.test(ln.trim()))) {
+              boldLines.push(ln);
+            } else {
+              normalLines.push(ln);
+            }
+          });
+          const rt = [];
+          if (boldLines.length) rt.push({ text: boldLines.join('\n') + (normalLines.length ? '\n' : ''), font: { name: 'Montserrat', size: 9, bold: true } });
+          if (normalLines.length) rt.push({ text: normalLines.join('\n'), font: { name: 'Montserrat', size: 9, bold: false } });
+          c2.value = { richText: rt };
+          c2.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
           const c4 = ws.getCell(currRow, 4); c4.value = item.qty; c4.font = { name: 'Montserrat', size: 9, bold: true }; c4.alignment = { horizontal: 'center', vertical: 'middle' };
           const c5 = ws.getCell(currRow, 5); c5.value = item.weight; c5.font = { name: 'Montserrat', size: 9 }; c5.alignment = { horizontal: 'center', vertical: 'middle' };
           const c6 = ws.getCell(currRow, 6); c6.value = item.price; c6.font = { name: 'Montserrat', size: 9 }; c6.alignment = { horizontal: 'center', vertical: 'middle' }; c6.numFmt = moneyFmt;
@@ -1190,11 +1206,11 @@
       const prevScrollX = window.scrollX || 0;
       const prevScrollY = window.scrollY || 0;
       const host = document.createElement('div');
-      host.style.cssText = 'position:absolute;top:0;left:0;width:716px;background:#fff;z-index:99998;pointer-events:none;';
+      host.style.cssText = 'position:fixed;top:0;left:0;width:716px;background:#fff;z-index:99998;pointer-events:none;';
       host.appendChild(container);
       const mask = document.createElement('div');
-      mask.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:99999;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:700;backdrop-filter:blur(2px);';
-      mask.textContent = 'Формирую красивый PDF с фото...';
+      mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(15,23,42,0.62);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;text-align:center;backdrop-filter:blur(2px);';
+      mask.innerHTML = '<div style="background:#1F242B;color:#FFFFFF;padding:14px 22px;border-radius:14px;font-size:15px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,0.35);">Формирую PDF для гостей</div>';
       document.body.appendChild(host);
       document.body.appendChild(mask);
       window.scrollTo(0, 0);
@@ -1350,9 +1366,31 @@
       document.getElementById('header-chevron').style.transform = state.headerOpen ? 'rotate(0deg)' : 'rotate(180deg)';
     });
 
+    function formatPhoneRu(raw) {
+      let digits = String(raw || '').replace(/\D/g, '');
+      if (!digits) return '';
+      if (digits[0] === '8') digits = '7' + digits.slice(1);
+      if (digits[0] === '9') digits = '7' + digits;
+      if (digits[0] !== '7') digits = '7' + digits;
+      digits = digits.slice(0, 11);
+      let res = '+7';
+      if (digits.length > 1) res += ' (' + digits.slice(1, 4);
+      if (digits.length >= 4) res += ')';
+      if (digits.length > 4) res += ' ' + digits.slice(4, 7);
+      if (digits.length > 7) res += '-' + digits.slice(7, 9);
+      if (digits.length > 9) res += '-' + digits.slice(9, 11);
+      return res;
+    }
+
     document.querySelectorAll('.header-input').forEach(inp => {
       inp.addEventListener('input', e => {
-        state.header[e.target.dataset.field] = e.target.value;
+        const field = e.target.dataset.field;
+        let val = e.target.value;
+        if (field === 'phone') {
+          val = formatPhoneRu(val);
+          e.target.value = val;
+        }
+        state.header[field] = val;
         syncHeaderInputs();
         renderCart();
       });

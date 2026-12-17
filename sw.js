@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vetal-smeta-v1';
+const CACHE_NAME = 'vetal-smeta-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
