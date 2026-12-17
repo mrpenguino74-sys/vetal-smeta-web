@@ -96,7 +96,7 @@
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-600 mb-1">Дата мероприятия</label>
-              <input data-field="date" type="text" placeholder="17.12.2026" class="header-input w-full px-3 py-2 text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-[#E08E79]" />
+              <input data-field="date" type="date" class="header-input w-full px-3 py-2 text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-[#E08E79]" />
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-600 mb-1">Время начала</label>
@@ -461,14 +461,33 @@
       return { kitchen, customServices, transport, servicesTotal, total, guests, perGuest };
     }
 
+    function formatDateRu(val) {
+      if (!val) return '';
+      const s = String(val).trim();
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}.${m[2]}.${m[1]}` : s;
+    }
+
+    function toInputDate(val) {
+      if (!val) return '';
+      const s = String(val).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const m = s.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+      return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+    }
+
     function syncHeaderInputs() {
       document.querySelectorAll('.header-input').forEach(inp => {
         const f = inp.dataset.field;
-        inp.value = state.header[f] ?? '';
+        if (f === 'date') {
+          inp.value = toInputDate(state.header[f]);
+        } else {
+          inp.value = state.header[f] ?? '';
+        }
       });
       const parts = [];
       if (state.header.name) parts.push(state.header.name);
-      if (state.header.date) parts.push(state.header.date);
+      if (state.header.date) parts.push(formatDateRu(state.header.date));
       if (state.header.guests) parts.push(state.header.guests + ' гостей');
       if (state.header.manager) parts.push('Менеджер: ' + state.header.manager);
       document.getElementById('header-summary').textContent = parts.length ? parts.join(' · ') : 'Заполните клиента, дату и менеджера';
@@ -640,7 +659,7 @@
               <span class="font-bold text-sm text-[#c86d56]">${fmtMoney(h.total)}</span>
             </div>
             <div class="text-xs text-gray-500 mt-1 space-y-0.5">
-              <div>Клиент: ${escapeHtml(h.header.name || '—')} · Дата: ${escapeHtml(h.header.date || '—')}</div>
+              <div>Клиент: ${escapeHtml(h.header.name || '—')} · Дата: ${escapeHtml(formatDateRu(h.header.date) || '—')}</div>
               <div>Менеджер: ${escapeHtml(h.header.manager || '—')} · Источник: ${escapeHtml(h.header.source || '—')}</div>
               <div>Позиций: ${h.cart.length} · Сохранено: ${escapeHtml(h.savedAt)}</div>
             </div>
@@ -761,7 +780,7 @@
 
         // Info rows
         const infData = [
-          ['Дата:', state.header.date || '', 'Время готовности:', state.header.ready_time || ''],
+          ['Дата:', formatDateRu(state.header.date) || '', 'Время готовности:', state.header.ready_time || ''],
           ['Время начала:', state.header.start_time || '', 'Адрес:', state.header.address || ''],
           ['Имя заказчика:', state.header.name || '', 'Телефон:', state.header.phone || ''],
           ['Повод:', state.header.format || '', 'Способ связи:', state.header.contact_type || ''],
@@ -1008,46 +1027,56 @@
         g.items.push(item);
       });
 
-      let menuBlocksHtml = '';
-      groups.forEach(g => {
-        menuBlocksHtml += `
-          <div style="margin-bottom:16px;">
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:6px 12px;background:#FDF2EF;border-left:4px solid #E08E79;border-radius:0 8px 8px 0;page-break-after:avoid;">
-              <span style="font-size:12px;font-weight:800;letter-spacing:0.04em;color:#8F3D2A;text-transform:uppercase;">${escapeHtml(g.category)}</span>
-              <span style="margin-left:auto;font-size:10px;color:#B85F49;font-weight:600;">${g.items.length} поз.</span>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:8px;">
-        `;
-        g.items.forEach(item => {
-          const lines = (item.name || '').split('\n');
-          const title = lines[0] || '';
-          const desc = lines.slice(1).join('\n').trim();
-          const imgUrl = item.image || photoById[item.id] || photoByName[title.trim().toLowerCase()] || '';
-          menuBlocksHtml += `
-            <div style="display:flex;gap:12px;align-items:stretch;border:1px solid #E5E7EB;border-radius:12px;padding:10px;background:#FFFFFF;page-break-inside:avoid;break-inside:avoid;">
-              ${imgUrl ? `
-                <div style="width:96px;min-width:96px;height:96px;border-radius:10px;overflow:hidden;background:#F3F4F6;flex-shrink:0;">
-                  <img src="${escapeHtml(imgUrl)}" crossorigin="anonymous" style="width:96px;height:96px;object-fit:cover;display:block;" />
+      function renderCardHtml(item) {
+        const lines = (item.name || '').split('\n');
+        const title = lines[0] || '';
+        const desc = lines.slice(1).join('\n').trim();
+        const imgUrl = item.image || photoById[item.id] || photoByName[title.trim().toLowerCase()] || '';
+        return `
+          <div style="display:flex;gap:12px;align-items:stretch;border:1px solid #E5E7EB;border-radius:12px;padding:10px;background:#FFFFFF;page-break-inside:avoid;break-inside:avoid;box-sizing:border-box;">
+            ${imgUrl ? `
+              <div style="width:92px;min-width:92px;height:92px;border-radius:10px;overflow:hidden;background:#F3F4F6;flex-shrink:0;">
+                <img src="${escapeHtml(imgUrl)}" data-crop-square="1" crossorigin="anonymous" style="width:92px;height:92px;display:block;border-radius:10px;" />
+              </div>
+            ` : ''}
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;">
+              <div>
+                <div style="font-size:12.5px;font-weight:700;color:#111827;line-height:1.3;margin-bottom:4px;">${escapeHtml(title)}</div>
+                ${desc ? `<div style="font-size:9.8px;color:#4B5563;line-height:1.4;white-space:pre-line;word-break:break-word;">${escapeHtml(desc)}</div>` : ''}
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding-top:6px;border-top:1px dashed #E5E7EB;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  ${item.weight ? `<span style="font-size:9.5px;color:#6B7280;background:#F3F4F6;padding:2px 7px;border-radius:6px;">${escapeHtml(item.weight)} г</span>` : ''}
+                  <span style="font-size:9.5px;color:#1F2937;background:#FDF2EF;border:1px solid #F5D5CC;padding:2px 7px;border-radius:6px;font-weight:700;">× ${item.qty}</span>
+                  <span style="font-size:9.5px;color:#6B7280;">${fmtMoney(item.price)} / шт</span>
                 </div>
-              ` : ''}
-              <div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;">
-                <div>
-                  <div style="font-size:13px;font-weight:700;color:#111827;line-height:1.3;margin-bottom:4px;">${escapeHtml(title)}</div>
-                  ${desc ? `<div style="font-size:10px;color:#4B5563;line-height:1.42;white-space:pre-line;">${escapeHtml(desc)}</div>` : ''}
-                </div>
-                <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding-top:6px;border-top:1px dashed #E5E7EB;">
-                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    ${item.weight ? `<span style="font-size:10px;color:#6B7280;background:#F3F4F6;padding:2px 7px;border-radius:6px;">${escapeHtml(item.weight)} г</span>` : ''}
-                    <span style="font-size:10px;color:#1F2937;background:#FDF2EF;border:1px solid #F5D5CC;padding:2px 7px;border-radius:6px;font-weight:700;">× ${item.qty}</span>
-                    <span style="font-size:10px;color:#6B7280;">${fmtMoney(item.price)} / шт</span>
-                  </div>
-                  <div style="font-size:13px;font-weight:800;color:#111827;white-space:nowrap;">${fmtMoney(item.price * item.qty)}</div>
-                </div>
+                <div style="font-size:12.5px;font-weight:800;color:#111827;white-space:nowrap;">${fmtMoney(item.price * item.qty)}</div>
               </div>
             </div>
-          `;
-        });
-        menuBlocksHtml += `</div></div>`;
+          </div>
+        `;
+      }
+
+      let menuBlocksHtml = '';
+      groups.forEach(g => {
+        const headerBar = `
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:6px 12px;background:#FDF2EF;border-left:4px solid #E08E79;border-radius:0 8px 8px 0;box-sizing:border-box;">
+            <span style="font-size:11.5px;font-weight:800;letter-spacing:0.04em;color:#8F3D2A;text-transform:uppercase;">${escapeHtml(g.category)}</span>
+            <span style="margin-left:auto;font-size:9.5px;color:#B85F49;font-weight:600;">${g.items.length} поз.</span>
+          </div>
+        `;
+        const firstCard = g.items[0] ? renderCardHtml(g.items[0]) : '';
+        const restCards = g.items.slice(1).map(renderCardHtml).join('');
+        // Keep category header glued to its first card so it never orphans at the bottom of a page
+        menuBlocksHtml += `
+          <div style="margin-bottom:14px;">
+            <div style="page-break-inside:avoid;break-inside:avoid;margin-bottom:${restCards ? '8px' : '0'};">
+              ${headerBar}
+              ${firstCard}
+            </div>
+            ${restCards ? `<div style="display:flex;flex-direction:column;gap:8px;">${restCards}</div>` : ''}
+          </div>
+        `;
       });
 
       const pdfServices = [];
@@ -1057,12 +1086,12 @@
       let servicesHtml = '';
       if (pdfServices.length > 0) {
         servicesHtml = `
-          <div style="margin-bottom:16px;page-break-inside:avoid;break-inside:avoid;">
+          <div style="margin-bottom:14px;page-break-inside:avoid;break-inside:avoid;">
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:6px 12px;background:#F3F4F6;border-left:4px solid #374151;border-radius:0 8px 8px 0;">
-              <span style="font-size:12px;font-weight:800;letter-spacing:0.04em;color:#1F2937;text-transform:uppercase;">Дополнительные услуги</span>
+              <span style="font-size:11.5px;font-weight:800;letter-spacing:0.04em;color:#1F2937;text-transform:uppercase;">Дополнительные услуги</span>
             </div>
             <div style="border:1px solid #E5E7EB;border-radius:12px;overflow:hidden;background:#FFFFFF;">
-              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+              <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
                 <tbody>
                   ${pdfServices.map((srv, sIdx) => `
                     <tr style="${sIdx > 0 ? 'border-top:1px solid #F3F4F6;' : ''}">
@@ -1079,7 +1108,7 @@
       }
 
       const infoFields = [
-        ['Дата', state.header.date],
+        ['Дата', formatDateRu(state.header.date)],
         ['Время начала', state.header.start_time],
         ['Готовность', state.header.ready_time],
         ['Гостей', state.header.guests ? `${state.header.guests} чел.` : ''],
@@ -1090,32 +1119,32 @@
       ].filter(([, val]) => val && String(val).trim() !== '');
 
       const infoHtml = infoFields.length ? `
-        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px;page-break-inside:avoid;">
+        <div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:16px;page-break-inside:avoid;">
           ${infoFields.map(([lbl, val]) => `
-            <div style="flex:1 1 22%;min-width:140px;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:10px;padding:7px 10px;">
-              <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.05em;color:#9CA3AF;font-weight:700;">${escapeHtml(lbl)}</div>
-              <div style="font-size:11px;color:#111827;font-weight:600;margin-top:2px;">${escapeHtml(String(val))}</div>
+            <div style="flex:1 1 22%;min-width:130px;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:10px;padding:7px 10px;box-sizing:border-box;">
+              <div style="font-size:8.5px;text-transform:uppercase;letter-spacing:0.05em;color:#9CA3AF;font-weight:700;">${escapeHtml(lbl)}</div>
+              <div style="font-size:10.5px;color:#111827;font-weight:600;margin-top:2px;">${escapeHtml(String(val))}</div>
             </div>
           `).join('')}
         </div>
       ` : '';
 
       const container = document.createElement('div');
-      container.style.cssText = 'width:760px;background:#ffffff;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;padding:20px;box-sizing:border-box;';
+      container.style.cssText = 'width:716px;background:#ffffff;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;padding:12px 14px;box-sizing:border-box;';
       container.innerHTML = `
-        <div style="background:#1F242B;color:#FFFFFF;border-radius:16px;padding:18px 20px;display:flex;align-items:center;gap:16px;margin-bottom:16px;border-bottom:4px solid #E08E79;">
-          <div style="width:76px;height:76px;border-radius:12px;background:#FFFFFF;padding:5px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-            <img src="${LOGO_DATA_URI}" style="width:66px;height:66px;object-fit:contain;display:block;" />
+        <div style="background:#1F242B;color:#FFFFFF;border-radius:16px;padding:16px 18px;display:flex;align-items:center;gap:14px;margin-bottom:14px;border-bottom:4px solid #E08E79;box-sizing:border-box;">
+          <div style="width:72px;height:72px;border-radius:12px;background:#FFFFFF;padding:5px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <img src="${LOGO_DATA_URI}" style="width:62px;height:62px;object-fit:contain;display:block;" />
           </div>
           <div style="flex:1;min-width:0;">
-            <div style="font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#E08E79;font-weight:700;">Vetal Chef • Кейтеринг</div>
-            <div style="font-size:21px;font-weight:800;line-height:1.2;margin-top:2px;">Коммерческое предложение</div>
-            <div style="font-size:11px;color:#D1D5DB;margin-top:4px;">Авторские гастробоксы и фуршетное меню с готовой подачей</div>
+            <div style="font-size:9.5px;letter-spacing:0.14em;text-transform:uppercase;color:#E08E79;font-weight:700;">Vetal Chef • Кейтеринг</div>
+            <div style="font-size:20px;font-weight:800;line-height:1.2;margin-top:2px;">Коммерческое предложение</div>
+            <div style="font-size:10.5px;color:#D1D5DB;margin-top:3px;">Авторские гастробоксы и фуршетное меню с готовой подачей</div>
           </div>
-          ${state.header.guests ? `
+          ${state.header.date ? `
             <div style="background:rgba(224,142,121,0.18);border:1px solid #E08E79;border-radius:12px;padding:8px 12px;text-align:center;flex-shrink:0;">
-              <div style="font-size:9px;color:#F8D4C9;text-transform:uppercase;font-weight:700;">Гостей</div>
-              <div style="font-size:18px;font-weight:800;color:#FFFFFF;line-height:1.1;">${escapeHtml(String(state.header.guests))}</div>
+              <div style="font-size:8.5px;color:#F8D4C9;text-transform:uppercase;font-weight:700;letter-spacing:0.04em;">Дата</div>
+              <div style="font-size:15px;font-weight:800;color:#FFFFFF;line-height:1.2;white-space:nowrap;">${escapeHtml(formatDateRu(state.header.date))}</div>
             </div>
           ` : ''}
         </div>
@@ -1124,29 +1153,29 @@
         ${menuBlocksHtml}
         ${servicesHtml}
 
-        <div style="background:#1F242B;color:#FFFFFF;border-radius:16px;padding:16px 20px;margin-bottom:14px;page-break-inside:avoid;break-inside:avoid;">
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#D1D5DB;padding-bottom:6px;">
+        <div style="background:#1F242B;color:#FFFFFF;border-radius:16px;padding:15px 18px;margin-bottom:12px;page-break-inside:avoid;break-inside:avoid;box-sizing:border-box;">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#D1D5DB;padding-bottom:6px;">
             <span>Итого по кухне</span>
             <span style="font-weight:700;color:#FFFFFF;">${fmtMoney(t.kitchen)}</span>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#D1D5DB;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,0.12);">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#D1D5DB;padding-bottom:9px;border-bottom:1px solid rgba(255,255,255,0.12);">
             <span>Дополнительные услуги</span>
             <span style="font-weight:700;color:#FFFFFF;">${fmtMoney(t.servicesTotal)}</span>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:9px;">
             <div>
-              <div style="font-size:11px;color:#E08E79;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">Итого по мероприятию</div>
-              <div style="font-size:10px;color:#9CA3AF;margin-top:2px;">На человека: <b style="color:#E5E7EB;">${fmtMoney(t.perGuest)}</b></div>
+              <div style="font-size:10.5px;color:#E08E79;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">Итого по мероприятию</div>
+              <div style="font-size:9.5px;color:#9CA3AF;margin-top:2px;">На человека: <b style="color:#E5E7EB;">${fmtMoney(t.perGuest)}</b></div>
             </div>
-            <div style="font-size:24px;font-weight:800;color:#FFFFFF;">${fmtMoney(t.total)}</div>
+            <div style="font-size:22px;font-weight:800;color:#FFFFFF;">${fmtMoney(t.total)}</div>
           </div>
         </div>
 
-        <div style="background:#FDF2EF;border:1px solid #F5D5CC;border-radius:12px;padding:12px 16px;text-align:center;font-size:11px;line-height:1.6;color:#374151;page-break-inside:avoid;break-inside:avoid;">
+        <div style="background:#FDF2EF;border:1px solid #F5D5CC;border-radius:12px;padding:11px 14px;text-align:center;font-size:10.5px;line-height:1.55;color:#374151;page-break-inside:avoid;break-inside:avoid;box-sizing:border-box;">
           <div style="font-weight:800;color:#8F3D2A;margin-bottom:2px;">Сделать заказ — звонки и мессенджеры</div>
           <div><b>8 (958) 269-28-88</b> — руководитель службы кейтеринга, Антон Резепин</div>
           <div><b>8 (988) 586-28-88</b> — основатель и бренд-шеф, Виталий Сурин</div>
-          <div style="font-size:10px;color:#6B7280;margin-top:4px;">vetalchef.ru • г. Челябинск, пр. Ленина, 21В</div>
+          <div style="font-size:9.5px;color:#6B7280;margin-top:4px;">Авторские гастробоксы от победителя Битвы шефов Виталия Сурина</div>
         </div>
       `;
 
@@ -1154,7 +1183,7 @@
       const prevScrollX = window.scrollX || 0;
       const prevScrollY = window.scrollY || 0;
       const host = document.createElement('div');
-      host.style.cssText = 'position:absolute;top:0;left:0;width:760px;background:#fff;z-index:99998;pointer-events:none;';
+      host.style.cssText = 'position:absolute;top:0;left:0;width:716px;background:#fff;z-index:99998;pointer-events:none;';
       host.appendChild(container);
       const mask = document.createElement('div');
       mask.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:99999;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:700;backdrop-filter:blur(2px);';
@@ -1164,32 +1193,48 @@
       window.scrollTo(0, 0);
 
       try {
-        const imgs = Array.from(container.querySelectorAll('img'));
+        // Center-crop every product photo to an exact 1:1 square via offscreen canvas so html2canvas NEVER stretches it
+        const imgs = Array.from(container.querySelectorAll('img[data-crop-square="1"]'));
         await Promise.all(imgs.map(img => new Promise(resolve => {
-          const timer = setTimeout(() => {
-            if (!img.complete || img.naturalWidth === 0) {
-              const box = img.parentElement;
-              if (box && box.tagName === 'DIV' && img.getAttribute('crossorigin')) box.style.display = 'none';
-            }
-            resolve();
-          }, 4500);
-          if (img.complete && img.naturalWidth > 0) {
-            clearTimeout(timer);
-            resolve();
-            return;
-          }
-          img.onload = () => { clearTimeout(timer); resolve(); };
-          img.onerror = () => {
-            clearTimeout(timer);
-            const box = img.parentElement;
-            if (box && box.tagName === 'DIV' && img.getAttribute('crossorigin')) box.style.display = 'none';
+          const hide = () => {
+            if (img.parentElement) img.parentElement.style.display = 'none';
             resolve();
           };
+          const timer = setTimeout(hide, 5000);
+          const cropAndSwap = () => {
+            clearTimeout(timer);
+            try {
+              const nw = img.naturalWidth, nh = img.naturalHeight;
+              if (!nw || !nh) return hide();
+              const size = Math.min(nw, nh);
+              const sx = Math.round((nw - size) / 2);
+              const sy = Math.round((nh - size) / 2);
+              const c = document.createElement('canvas');
+              const out = 368; // 4x retina for 92px box
+              c.width = out;
+              c.height = out;
+              const ctx = c.getContext('2d');
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, out, out);
+              ctx.drawImage(img, sx, sy, size, size, 0, 0, out, out);
+              img.removeAttribute('crossorigin');
+              img.src = c.toDataURL('image/jpeg', 0.90);
+              resolve();
+            } catch (err) {
+              hide();
+            }
+          };
+          if (img.complete && img.naturalWidth > 0) {
+            cropAndSwap();
+          } else {
+            img.onload = cropAndSwap;
+            img.onerror = () => { clearTimeout(timer); hide(); };
+          }
         })));
         await new Promise(r => requestAnimationFrame(() => setTimeout(r, 150)));
 
-        await html2pdf().set({
-          margin: [6, 6, 6, 6],
+        const worker = html2pdf().set({
+          margin: [11, 8, 12, 8],
           filename: fname,
           image: { type: 'jpeg', quality: 0.92 },
           html2canvas: {
@@ -1202,12 +1247,27 @@
             scrollY: 0,
             x: 0,
             y: 0,
-            width: 760,
-            windowWidth: 760,
+            width: 716,
+            windowWidth: 716,
           },
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
           pagebreak: { mode: ['css', 'legacy'] },
-        }).from(container).save();
+        }).from(container);
+        const pdf = await worker.toPdf().get('pdf');
+        const totalPages = pdf.internal.getNumberOfPages();
+        const pageW = pdf.internal.pageSize.getWidth();
+        const pageH = pdf.internal.pageSize.getHeight();
+        for (let i = 1; i <= totalPages; i++) {
+          pdf.setPage(i);
+          pdf.setDrawColor(229, 231, 235);
+          pdf.setLineWidth(0.2);
+          pdf.line(8, pageH - 8.5, pageW - 8, pageH - 8.5);
+          pdf.setFontSize(8.5);
+          pdf.setTextColor(120, 128, 140);
+          pdf.text('vetalchef.ru', 8, pageH - 4.5);
+          pdf.text(`${i} / ${totalPages}`, pageW - 8, pageH - 4.5, { align: 'right' });
+        }
+        pdf.save(fname);
         showToast('PDF для гостей скачан');
       } catch (e) {
         console.error(e);
@@ -1252,7 +1312,7 @@
       document.getElementById('kp-body').innerHTML = `
         <div class="grid grid-cols-2 gap-2 bg-gray-50 p-3 rounded-xl text-xs">
           <div><span class="text-gray-500">Заказчик:</span> <b>${escapeHtml(state.header.name || '—')}</b></div>
-          <div><span class="text-gray-500">Дата:</span> <b>${escapeHtml(state.header.date || '—')}</b></div>
+          <div><span class="text-gray-500">Дата:</span> <b>${escapeHtml(formatDateRu(state.header.date) || '—')}</b></div>
           <div><span class="text-gray-500">Гостей:</span> <b>${escapeHtml(state.header.guests || '—')}</b></div>
           <div><span class="text-gray-500">Адрес:</span> <b>${escapeHtml(state.header.address || '—')}</b></div>
           <div><span class="text-gray-500">Менеджер:</span> <b>${escapeHtml(state.header.manager || '—')}</b></div>
