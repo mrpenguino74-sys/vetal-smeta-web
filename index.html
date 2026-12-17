@@ -910,10 +910,10 @@
         currRow += 2;
         const kTotRow = currRow, sTotRow = currRow + 1, eTotRow = currRow + 2;
         const itogoRows = [
-          ['ИТОГО ПО КУХНЕ:', kitchenItems.length > 0 ? { formula: `SUM(G${kitchenStart}:G${kitchenEnd})` } : 0, 9],
-          ['ИТОГО ДОП. УСЛУГИ:', servStart ? { formula: `SUM(G${servStart}:G${servEnd})` } : 0, 9],
-          ['ИТОГО ПО МЕРОПРИЯТИЮ:', { formula: `F${kTotRow}+F${sTotRow}` }, 12],
-          ['ЗАКАЗ НА ЧЕЛОВЕКА:', { formula: `IF(C10>0, F${eTotRow}/C10, 0)` }, 10]
+          ['ИТОГО ПО КУХНЕ:', kitchenItems.length > 0 ? { formula: `SUM(G${kitchenStart}:G${kitchenEnd})`, result: t.kitchen } : 0, 9],
+          ['ИТОГО ДОП. УСЛУГИ:', servStart ? { formula: `SUM(G${servStart}:G${servEnd})`, result: t.servicesTotal } : 0, 9],
+          ['ИТОГО ПО МЕРОПРИЯТИЮ:', { formula: `F${kTotRow}+F${sTotRow}`, result: t.total }, 12],
+          ['ЗАКАЗ НА ЧЕЛОВЕКА:', { formula: `IF(C10>0, F${eTotRow}/C10, 0)`, result: t.perGuest }, 10]
         ];
         itogoRows.forEach(([lbl, val, sz]) => {
           ws.mergeCells(currRow, 1, currRow, 5);
@@ -943,16 +943,32 @@
         }
 
         const buf = await wb.xlsx.writeBuffer();
-        const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        const fname = (state.header.filename || state.header.name || 'smeta_vetal_chef').replace(/[\\/:*?"<>|]/g, '_') + '.xlsx';
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const fileObj = new File([buf], fname, { type: mime });
+
+        // On iOS Safari, Blob a.click() after await often saves as Unknown.webarchive; native Share Sheet preserves exact .xlsx!
+        if (isIOS && navigator.canShare && navigator.canShare({ files: [fileObj] })) {
+          try {
+            await navigator.share({ files: [fileObj], title: fname });
+            showToast('Файл ' + fname + ' готов к отправке');
+            return;
+          } catch (shareErr) {
+            if (shareErr && shareErr.name === 'AbortError') return;
+          }
+        }
+
+        const blob = new Blob([buf], { type: mime });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        const fname = (state.header.filename || state.header.name || 'smeta_vetal_chef').replace(/[\\/:*?"<>|]/g, '_') + '.xlsx';
         a.href = url;
         a.download = fname;
+        a.rel = 'noopener';
         document.body.appendChild(a);
         a.click();
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
         showToast('Файл ' + fname + ' скачан');
       } catch (err) {
         showToast('Ошибка генерации Excel');
