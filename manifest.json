@@ -1,0 +1,25 @@
+{
+  "name": "Vetal Chef — Конструктор смет",
+  "short_name": "Vetal Chef",
+  "description": "Калькулятор и генератор смет Vetal Chef (Excel для менеджеров и PDF для гостей)",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#333333",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
