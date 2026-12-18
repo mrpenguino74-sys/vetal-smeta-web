@@ -781,9 +781,21 @@
           }
         }
 
-        // Logo
-        const imgId = wb.addImage({ base64: LOGO_DATA_URI, extension: 'png' });
-        ws.addImage(imgId, { tl: { col: 0.1, row: 1.1 }, ext: { width: 110, height: 110 } });
+        // Logo (raw base64 without data-URI prefix for full Excel / iOS Quick Look / Google Sheets compatibility)
+        for (let r = 2; r <= 4; r++) {
+          for (let c = 1; c <= 2; c++) {
+            const cell = ws.getCell(r, c);
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
+            cell.border = thinBorder;
+          }
+        }
+        const rawLogo = LOGO_DATA_URI.replace(/^data:image\/png;base64,/, '');
+        const imgId = wb.addImage({ base64: rawLogo, extension: 'png' });
+        ws.addImage(imgId, {
+          tl: { nativeCol: 0, nativeColOff: 57150, nativeRow: 1, nativeRowOff: 57150 },
+          ext: { width: 108, height: 108 },
+          editAs: 'oneCell'
+        });
 
         // Info rows
         const infData = [
@@ -1290,8 +1302,59 @@
           pdf.text('vetalchef.ru', 8, pageH - 4.5);
           pdf.text(`${i} / ${totalPages}`, pageW - 8, pageH - 4.5, { align: 'right' });
         }
-        pdf.save(fname);
-        showToast('PDF для гостей скачан');
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (isIOS) {
+          const pdfBlob = pdf.output('blob');
+          const pdfFile = new File([pdfBlob], fname, { type: 'application/pdf' });
+          let shared = false;
+          if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+            try {
+              await navigator.share({ files: [pdfFile], title: fname });
+              shared = true;
+              showToast('PDF готов к отправке');
+            } catch (shareErr) {
+              if (shareErr && shareErr.name === 'AbortError') {
+                shared = true;
+              }
+            }
+          }
+          if (!shared) {
+            // Safari expired async tap gesture during html2canvas render — show a fresh-tap modal button!
+            mask.remove();
+            host.remove();
+            window.scrollTo(prevScrollX, prevScrollY);
+            const blobUrl = URL.createObjectURL(pdfBlob);
+            const dlg = document.createElement('div');
+            dlg.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.62);z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;';
+            dlg.innerHTML = `
+              <div style="background:#FFFFFF;border-radius:20px;padding:22px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 40px rgba(0,0,0,0.3);font-family:-apple-system,BlinkMacSystemFont,sans-serif;">
+                <div style="font-size:17px;font-weight:800;color:#111827;margin-bottom:6px;">PDF для гостей готов</div>
+                <div style="font-size:13px;color:#6B7280;margin-bottom:16px;word-break:break-word;">${escapeHtml(fname)}</div>
+                <button type="button" data-act="share" style="width:100%;padding:12px 16px;border-radius:12px;background:#b85f49;color:#FFFFFF;font-size:14px;font-weight:700;border:none;margin-bottom:8px;">Сохранить / Отправить PDF</button>
+                <a href="${blobUrl}" target="_blank" rel="noopener" style="display:block;width:100%;padding:11px 16px;border-radius:12px;background:#F3F4F6;color:#111827;font-size:13px;font-weight:600;text-decoration:none;box-sizing:border-box;margin-bottom:8px;">Открыть в новой вкладке</a>
+                <button type="button" data-act="close" style="width:100%;padding:9px;background:transparent;color:#6B7280;font-size:13px;font-weight:600;border:none;">Закрыть</button>
+              </div>
+            `;
+            dlg.querySelector('[data-act="share"]').onclick = async () => {
+              try {
+                if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+                  await navigator.share({ files: [pdfFile], title: fname });
+                } else {
+                  window.open(blobUrl, '_blank');
+                }
+              } catch (e) {}
+            };
+            dlg.querySelector('[data-act="close"]').onclick = () => {
+              dlg.remove();
+              setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+            };
+            document.body.appendChild(dlg);
+            return;
+          }
+        } else {
+          pdf.save(fname);
+          showToast('PDF для гостей скачан');
+        }
       } catch (e) {
         console.error(e);
         showToast('Ошибка генерации PDF');
