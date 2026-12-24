@@ -1221,59 +1221,74 @@
       host.style.cssText = 'position:fixed;top:0;left:0;width:716px;background:#fff;z-index:99998;pointer-events:none;';
       host.appendChild(container);
       const mask = document.createElement('div');
-      mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(15,23,42,0.62);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;text-align:center;backdrop-filter:blur(2px);';
+      mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(15,23,42,0.72);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;text-align:center;';
       mask.innerHTML = '<div style="background:#1F242B;color:#FFFFFF;padding:14px 22px;border-radius:14px;font-size:15px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,0.35);">Формирую PDF для гостей</div>';
       document.body.appendChild(host);
       document.body.appendChild(mask);
       window.scrollTo(0, 0);
 
       try {
-        // Center-crop every product photo to an exact 1:1 square via offscreen canvas so html2canvas NEVER stretches it
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        // Center-crop every product photo to an exact 1:1 square via a separate Image probe (prevents img.onload infinite loop on Safari)
         const imgs = Array.from(container.querySelectorAll('img[data-crop-square="1"]'));
         await Promise.all(imgs.map(img => new Promise(resolve => {
+          let settled = false;
+          const finish = () => { if (!settled) { settled = true; resolve(); } };
           const hide = () => {
-            if (img.parentElement) img.parentElement.style.display = 'none';
-            resolve();
-          };
-          const timer = setTimeout(hide, 5000);
-          const cropAndSwap = () => {
             clearTimeout(timer);
+            if (img.parentElement) img.parentElement.style.display = 'none';
+            finish();
+          };
+          const timer = setTimeout(hide, 4500);
+          const src = img.getAttribute('src');
+          if (!src) return hide();
+          const probe = new Image();
+          probe.crossOrigin = 'anonymous';
+          probe.onload = () => {
+            clearTimeout(timer);
+            probe.onload = null;
+            probe.onerror = null;
             try {
-              const nw = img.naturalWidth, nh = img.naturalHeight;
+              const nw = probe.naturalWidth, nh = probe.naturalHeight;
               if (!nw || !nh) return hide();
               const size = Math.min(nw, nh);
               const sx = Math.round((nw - size) / 2);
               const sy = Math.round((nh - size) / 2);
               const c = document.createElement('canvas');
-              const out = 368; // 4x retina for 92px box
+              const out = isIOS ? 220 : 276;
               c.width = out;
               c.height = out;
               const ctx = c.getContext('2d');
               ctx.fillStyle = '#FFFFFF';
               ctx.fillRect(0, 0, out, out);
-              ctx.drawImage(img, sx, sy, size, size, 0, 0, out, out);
+              ctx.drawImage(probe, sx, sy, size, size, 0, 0, out, out);
+              img.onload = null;
+              img.onerror = null;
               img.removeAttribute('crossorigin');
-              img.src = c.toDataURL('image/jpeg', 0.90);
-              resolve();
+              img.src = c.toDataURL('image/jpeg', 0.88);
+              c.width = 0;
+              c.height = 0;
+              finish();
             } catch (err) {
               hide();
             }
           };
-          if (img.complete && img.naturalWidth > 0) {
-            cropAndSwap();
-          } else {
-            img.onload = cropAndSwap;
-            img.onerror = () => { clearTimeout(timer); hide(); };
-          }
+          probe.onerror = () => {
+            clearTimeout(timer);
+            probe.onload = null;
+            probe.onerror = null;
+            hide();
+          };
+          probe.src = src;
         })));
-        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 150)));
+        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 120)));
 
         const worker = html2pdf().set({
           margin: [11, 8, 12, 8],
           filename: fname,
-          image: { type: 'jpeg', quality: 0.92 },
+          image: { type: 'jpeg', quality: 0.90 },
           html2canvas: {
-            scale: 2,
+            scale: isIOS ? 1.5 : 2,
             backgroundColor: '#ffffff',
             useCORS: true,
             allowTaint: false,
@@ -1288,7 +1303,10 @@
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
           pagebreak: { mode: ['css', 'legacy'] },
         }).from(container);
-        const pdf = await worker.toPdf().get('pdf');
+        const pdf = await Promise.race([
+          worker.toPdf().get('pdf'),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('PDF_TIMEOUT')), 18000))
+        ]);
         const totalPages = pdf.internal.getNumberOfPages();
         const pageW = pdf.internal.pageSize.getWidth();
         const pageH = pdf.internal.pageSize.getHeight();
@@ -1302,7 +1320,6 @@
           pdf.text('vetalchef.ru', 8, pageH - 4.5);
           pdf.text(`${i} / ${totalPages}`, pageW - 8, pageH - 4.5, { align: 'right' });
         }
-        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         if (isIOS) {
           const pdfBlob = pdf.output('blob');
           const pdfFile = new File([pdfBlob], fname, { type: 'application/pdf' });
@@ -1357,7 +1374,7 @@
         }
       } catch (e) {
         console.error(e);
-        showToast('Ошибка генерации PDF');
+        showToast(e && e.message === 'PDF_TIMEOUT' ? 'PDF собирался слишком долго — попробуйте ещё раз' : 'Ошибка генерации PDF');
       } finally {
         mask.remove();
         host.remove();
