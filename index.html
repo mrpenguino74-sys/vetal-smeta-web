@@ -11,7 +11,6 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <style>
     body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: #F8F7F5; color: #1F2937; }
@@ -1038,7 +1037,7 @@
         showToast('Добавьте хотя бы одно блюдо для PDF');
         return;
       }
-      if (typeof html2canvas === 'undefined' || !window.jspdf || !window.jspdf.jsPDF) {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
         showToast('Библиотека PDF ещё загружается, попробуйте через секунду');
         return;
       }
@@ -1048,324 +1047,498 @@
       const kItems = state.cart.filter(i => !i.isCustom).sort((a, b) => a.category.localeCompare(b.category));
       const cItems = state.cart.filter(i => i.isCustom);
 
-      const photoById = {};
-      const photoByName = {};
-      DEFAULT_MENU.forEach(m => {
-        if (m.image) {
-          photoById[m.id] = m.image;
-          photoByName[(m.name || '').split('\n')[0].trim().toLowerCase()] = m.image;
-        }
-      });
-
-      const groups = [];
-      kItems.forEach(item => {
-        let g = groups.find(x => x.category === item.category);
-        if (!g) { g = { category: item.category, items: [] }; groups.push(g); }
-        g.items.push(item);
-      });
-
-      function renderCardHtml(item) {
-        const lines = (item.name || '').split('\n');
-        const title = lines[0] || '';
-        const desc = lines.slice(1).join('\n').trim();
-        const imgUrl = item.image || photoById[item.id] || photoByName[title.trim().toLowerCase()] || '';
-        return `
-          <div data-pdf-block="1" style="display:flex;gap:12px;align-items:stretch;border:1px solid #E5E7EB;border-radius:12px;padding:10px;background:#FFFFFF;box-sizing:border-box;margin-bottom:8px;">
-            ${imgUrl ? `
-              <div style="width:92px;min-width:92px;height:92px;border-radius:10px;overflow:hidden;background:#F3F4F6;flex-shrink:0;">
-                <img src="${escapeHtml(imgUrl)}" data-crop-square="1" crossorigin="anonymous" style="width:92px;height:92px;display:block;border-radius:10px;" />
-              </div>
-            ` : ''}
-            <div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;">
-              <div>
-                <div style="font-size:12.5px;font-weight:700;color:#111827;line-height:1.3;margin-bottom:4px;">${escapeHtml(title)}</div>
-                ${desc ? `<div style="font-size:9.8px;color:#4B5563;line-height:1.4;white-space:pre-line;word-break:break-word;">${escapeHtml(desc)}</div>` : ''}
-              </div>
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding-top:6px;border-top:1px dashed #E5E7EB;">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  ${item.weight ? `<span style="font-size:9.5px;color:#6B7280;background:#F3F4F6;padding:2px 7px;border-radius:6px;">${escapeHtml(item.weight)} г</span>` : ''}
-                  <span style="font-size:9.5px;color:#1F2937;background:#FDF2EF;border:1px solid #F5D5CC;padding:2px 7px;border-radius:6px;font-weight:700;">× ${item.qty}</span>
-                  <span style="font-size:9.5px;color:#6B7280;">${fmtMoney(item.price)} / шт</span>
-                </div>
-                <div style="font-size:12.5px;font-weight:800;color:#111827;white-space:nowrap;">${fmtMoney(item.price * item.qty)}</div>
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
-      let menuBlocksHtml = '';
-      groups.forEach(g => {
-        const headerBar = `
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:6px 12px;background:#FDF2EF;border-left:4px solid #E08E79;border-radius:0 8px 8px 0;box-sizing:border-box;">
-            <span style="font-size:11.5px;font-weight:800;letter-spacing:0.04em;color:#8F3D2A;text-transform:uppercase;">${escapeHtml(g.category)}</span>
-            <span style="margin-left:auto;font-size:9.5px;color:#B85F49;font-weight:600;">${g.items.length} поз.</span>
-          </div>
-        `;
-        const firstCard = g.items[0] ? renderCardHtml(g.items[0]) : '';
-        const restCards = g.items.slice(1).map(renderCardHtml).join('');
-        menuBlocksHtml += `
-          <div style="margin-bottom:6px;">
-            <div data-pdf-block="1">
-              ${headerBar}
-              ${firstCard}
-            </div>
-            ${restCards}
-          </div>
-        `;
-      });
-
-      const pdfServices = [];
-      if (t.transport > 0) pdfServices.push({ name: 'Транспортные расходы', qty: 1, weight: 'услуга', price: t.transport });
-      cItems.forEach(item => pdfServices.push({ name: item.name, qty: item.qty || 1, weight: item.weight || 'услуга', price: item.price || 0 }));
-
-      let servicesHtml = '';
-      if (pdfServices.length > 0) {
-        servicesHtml = `
-          <div data-pdf-block="1" style="margin-bottom:14px;">
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:6px 12px;background:#F3F4F6;border-left:4px solid #374151;border-radius:0 8px 8px 0;">
-              <span style="font-size:11.5px;font-weight:800;letter-spacing:0.04em;color:#1F2937;text-transform:uppercase;">Дополнительные услуги</span>
-            </div>
-            <div style="border:1px solid #E5E7EB;border-radius:12px;overflow:hidden;background:#FFFFFF;">
-              <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
-                <tbody>
-                  ${pdfServices.map((srv, sIdx) => `
-                    <tr style="${sIdx > 0 ? 'border-top:1px solid #F3F4F6;' : ''}">
-                      <td style="padding:8px 12px;color:#111827;font-weight:600;">${escapeHtml(srv.name)}</td>
-                      <td style="padding:8px 8px;color:#6B7280;text-align:center;white-space:nowrap;">${srv.qty} ${escapeHtml(srv.weight)}</td>
-                      <td style="padding:8px 12px;color:#111827;font-weight:800;text-align:right;white-space:nowrap;">${fmtMoney(srv.price * srv.qty)}</td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        `;
-      }
-
-      const infoFields = [
-        ['Дата', formatDateRu(state.header.date)],
-        ['Время начала', state.header.start_time],
-        ['Готовность', state.header.ready_time],
-        ['Гостей', state.header.guests ? `${state.header.guests} чел.` : ''],
-        ['Заказчик', state.header.name],
-        ['Повод', state.header.format],
-        ['Адрес', state.header.address],
-        ['Менеджер', state.header.manager],
-      ].filter(([, val]) => val && String(val).trim() !== '');
-
-      const infoHtml = infoFields.length ? `
-        <div data-pdf-block="1" style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px;">
-          ${infoFields.map(([lbl, val]) => `
-            <div style="flex:1 1 22%;min-width:130px;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:10px;padding:7px 10px;box-sizing:border-box;">
-              <div style="font-size:8.5px;text-transform:uppercase;letter-spacing:0.05em;color:#9CA3AF;font-weight:700;">${escapeHtml(lbl)}</div>
-              <div style="font-size:10.5px;color:#111827;font-weight:600;margin-top:2px;">${escapeHtml(String(val))}</div>
-            </div>
-          `).join('')}
-        </div>
-      ` : '';
-
-      const container = document.createElement('div');
-      container.style.cssText = 'width:716px;background:#ffffff;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;padding:12px 14px;box-sizing:border-box;';
-      container.innerHTML = `
-        <div data-pdf-block="1" style="background:#1F242B;color:#FFFFFF;border-radius:16px;padding:16px 18px;display:flex;align-items:center;gap:14px;margin-bottom:14px;border-bottom:4px solid #E08E79;box-sizing:border-box;">
-          <div style="width:72px;height:72px;border-radius:12px;background:#FFFFFF;padding:5px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-            <img src="${LOGO_DATA_URI}" style="width:62px;height:62px;object-fit:contain;display:block;" />
-          </div>
-          <div style="flex:1;min-width:0;">
-            <div style="font-size:9.5px;letter-spacing:0.14em;text-transform:uppercase;color:#E08E79;font-weight:700;">Vetal Chef • Кейтеринг</div>
-            <div style="font-size:20px;font-weight:800;line-height:1.2;margin-top:2px;">Коммерческое предложение</div>
-            <div style="font-size:10.5px;color:#D1D5DB;margin-top:3px;">Авторские гастробоксы и фуршетное меню с готовой подачей</div>
-          </div>
-          ${state.header.date ? `
-            <div style="background:rgba(224,142,121,0.18);border:1px solid #E08E79;border-radius:12px;padding:8px 12px;text-align:center;flex-shrink:0;">
-              <div style="font-size:8.5px;color:#F8D4C9;text-transform:uppercase;font-weight:700;letter-spacing:0.04em;">Дата</div>
-              <div style="font-size:15px;font-weight:800;color:#FFFFFF;line-height:1.2;white-space:nowrap;">${escapeHtml(formatDateRu(state.header.date))}</div>
-            </div>
-          ` : ''}
-        </div>
-
-        ${infoHtml}
-        ${menuBlocksHtml}
-        ${servicesHtml}
-
-        <div data-pdf-block="1" style="background:#1F242B;color:#FFFFFF;border-radius:16px;padding:15px 18px;margin-bottom:12px;box-sizing:border-box;">
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#D1D5DB;padding-bottom:6px;">
-            <span>Итого по кухне</span>
-            <span style="font-weight:700;color:#FFFFFF;">${fmtMoney(t.kitchen)}</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#D1D5DB;padding-bottom:9px;border-bottom:1px solid rgba(255,255,255,0.12);">
-            <span>Дополнительные услуги</span>
-            <span style="font-weight:700;color:#FFFFFF;">${fmtMoney(t.servicesTotal)}</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:9px;">
-            <div>
-              <div style="font-size:10.5px;color:#E08E79;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">Итого по мероприятию</div>
-              <div style="font-size:9.5px;color:#9CA3AF;margin-top:2px;">На человека: <b style="color:#E5E7EB;">${fmtMoney(t.perGuest)}</b></div>
-            </div>
-            <div style="font-size:22px;font-weight:800;color:#FFFFFF;">${fmtMoney(t.total)}</div>
-          </div>
-        </div>
-
-        <div data-pdf-block="1" style="background:#FDF2EF;border:1px solid #F5D5CC;border-radius:12px;padding:11px 14px;text-align:center;font-size:10.5px;line-height:1.55;color:#374151;box-sizing:border-box;">
-          <div style="font-weight:800;color:#8F3D2A;margin-bottom:2px;">Сделать заказ — звонки и мессенджеры</div>
-          <div><b>8 (958) 269-28-88</b> — руководитель службы кейтеринга, Антон Резепин</div>
-          <div><b>8 (988) 586-28-88</b> — основатель и бренд-шеф, Виталий Сурин</div>
-          <div style="font-size:9.5px;color:#6B7280;margin-top:4px;">Авторские гастробоксы от победителя Битвы шефов Виталия Сурина</div>
-        </div>
-      `;
-
-      const fname = (state.header.filename || state.header.name || 'smeta_vetal_chef').replace(/[\\/:*?"<>|]/g, '_') + '_для_гостей.pdf';
-      const host = document.createElement('div');
-      host.style.cssText = 'position:fixed;top:0;left:0;width:716px;background:#fff;z-index:99990;pointer-events:none;';
-      host.appendChild(container);
       const mask = document.createElement('div');
       mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(15,23,42,0.72);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;text-align:center;';
       mask.innerHTML = '<div style="background:#1F242B;color:#FFFFFF;padding:14px 22px;border-radius:14px;font-size:15px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,0.35);">Формирую PDF для гостей</div>';
-      document.body.appendChild(host);
       document.body.appendChild(mask);
 
       try {
-        // 1. Pre-crop every product photo via separate Image probe (no onload loop, no CORS taint)
-        const imgs = Array.from(container.querySelectorAll('img[data-crop-square="1"]'));
-        await Promise.all(imgs.map(img => new Promise(resolve => {
-          let settled = false;
-          const finish = () => { if (!settled) { settled = true; resolve(); } };
-          const hide = () => {
-            clearTimeout(timer);
-            if (img.parentElement) img.parentElement.style.display = 'none';
-            finish();
-          };
-          const timer = setTimeout(hide, 4500);
-          const src = img.getAttribute('src');
-          if (!src) return hide();
-          const probe = new Image();
-          probe.crossOrigin = 'anonymous';
-          probe.onload = () => {
-            clearTimeout(timer);
-            probe.onload = null;
-            probe.onerror = null;
-            try {
-              const nw = probe.naturalWidth, nh = probe.naturalHeight;
-              if (!nw || !nh) return hide();
-              const size = Math.min(nw, nh);
-              const sx = Math.round((nw - size) / 2);
-              const sy = Math.round((nh - size) / 2);
-              const c = document.createElement('canvas');
-              const out = isIOS ? 220 : 276;
-              c.width = out;
-              c.height = out;
-              const ctx = c.getContext('2d');
-              ctx.fillStyle = '#FFFFFF';
-              ctx.fillRect(0, 0, out, out);
-              ctx.drawImage(probe, sx, sy, size, size, 0, 0, out, out);
-              img.onload = null;
-              img.onerror = null;
-              img.removeAttribute('crossorigin');
-              img.src = c.toDataURL('image/jpeg', 0.88);
-              c.width = 0;
-              c.height = 0;
-              finish();
-            } catch (err) {
-              hide();
-            }
-          };
-          probe.onerror = () => {
-            clearTimeout(timer);
-            probe.onload = null;
-            probe.onerror = null;
-            hide();
-          };
-          probe.src = src;
-        })));
-        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 80)));
-
-        // 2. Measure block positions in CSS px so pages break cleanly BETWEEN cards
-        const cRect = container.getBoundingClientRect();
-        const blockEnds = Array.from(container.querySelectorAll('[data-pdf-block="1"]')).map(el => ({
-          top: el.getBoundingClientRect().top - cRect.top,
-          bottom: el.getBoundingClientRect().bottom - cRect.top
-        }));
-
-        // 3. Render DOM directly with html2canvas (NO html2pdf invisible overlay!)
-        const renderScale = isIOS ? 1.5 : 2;
-        const fullCanvas = await Promise.race([
-          html2canvas(container, {
-            scale: renderScale,
-            backgroundColor: '#ffffff',
-            useCORS: true,
-            allowTaint: false,
-            logging: false,
-            scrollX: 0,
-            scrollY: 0,
-            width: 716,
-            windowWidth: 716,
-          }),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('PDF_TIMEOUT')), 20000))
-        ]);
-
-        // 4. Slice full canvas cleanly into A4 pages using jsPDF
-        const { jsPDF } = window.jspdf;
-        const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-        const pageW = pdf.internal.pageSize.getWidth();   // 210mm
-        const pageH = pdf.internal.pageSize.getHeight();  // 297mm
-        const marginX = 8;
-        const marginTop = 10;
-        const marginBottom = 12;
-        const contentWmm = pageW - marginX * 2;           // 194mm
-        const contentHmm = pageH - marginTop - marginBottom; // 275mm
-        const pxPerMm = fullCanvas.width / contentWmm;
-        const maxSlicePx = Math.floor(contentHmm * pxPerMm);
-        const cssToCanvas = fullCanvas.width / 716;
-
-        const slices = [];
-        let curY = 0;
-        while (curY < fullCanvas.height - 2) {
-          let nextY = Math.min(fullCanvas.height, curY + maxSlicePx);
-          if (nextY < fullCanvas.height) {
-            // Find the lowest block that fits completely inside this slice
-            let bestY = -1;
-            for (const b of blockEnds) {
-              const bTopPx = Math.floor(b.top * cssToCanvas);
-              const bBotPx = Math.ceil(b.bottom * cssToCanvas);
-              if (bTopPx > curY + 20 && bBotPx <= nextY && bBotPx > bestY) {
-                bestY = bBotPx;
-              }
-            }
-            if (bestY > curY + 50) nextY = bestY;
+        const photoById = {};
+        const photoByName = {};
+        DEFAULT_MENU.forEach(m => {
+          if (m.image) {
+            photoById[m.id] = m.image;
+            photoByName[(m.name || '').split('\n')[0].trim().toLowerCase()] = m.image;
           }
-          slices.push([curY, nextY]);
-          curY = nextY;
+        });
+
+        function loadImg(src, useCors, timeoutMs) {
+          return new Promise(resolve => {
+            if (!src) return resolve(null);
+            let done = false;
+            const finish = img => { if (!done) { done = true; clearTimeout(timer); resolve(img); } };
+            const timer = setTimeout(() => finish(null), timeoutMs || 3500);
+            const im = new Image();
+            if (useCors) im.crossOrigin = 'anonymous';
+            im.onload = () => finish(im.naturalWidth > 0 ? im : null);
+            im.onerror = () => finish(null);
+            im.src = src;
+          });
         }
 
-        slices.forEach(([y0, y1], idx) => {
-          if (idx > 0) pdf.addPage();
-          const sh = y1 - y0;
-          const pCanvas = document.createElement('canvas');
-          pCanvas.width = fullCanvas.width;
-          pCanvas.height = sh;
+        // Load logo (data URI, instant) + all unique product photos in parallel
+        const uniqueUrls = new Set();
+        kItems.forEach(item => {
+          const title = (item.name || '').split('\n')[0] || '';
+          const u = item.image || photoById[item.id] || photoByName[title.trim().toLowerCase()] || '';
+          if (u) uniqueUrls.add(u);
+        });
+        const imgCache = {};
+        const [logoImg] = await Promise.all([
+          loadImg(LOGO_DATA_URI, false, 3000),
+          ...Array.from(uniqueUrls).map(u => loadImg(u, true, 3500).then(im => { if (im) imgCache[u] = im; }))
+        ]);
+
+        // Pure Canvas 2D A4 renderer (1240 x 1754 px = 150 DPI, zero DOM cloning, zero html2canvas bugs!)
+        const PW = 1240, PH = 1754;
+        const MX = 56, MT = 56, MB = 76;
+        const CW = PW - MX * 2; // 1128
+        const MAX_Y = PH - MB;
+        const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
+
+        function rr(c, x, y, w, h, r) {
+          const rad = Math.min(r, w / 2, h / 2);
+          c.beginPath();
+          c.moveTo(x + rad, y);
+          c.arcTo(x + w, y, x + w, y + h, rad);
+          c.arcTo(x + w, y + h, x, y + h, rad);
+          c.arcTo(x, y + h, x, y, rad);
+          c.arcTo(x, y, x + w, y, rad);
+          c.closePath();
+        }
+
+        function wrapText(c, text, maxW) {
+          const out = [];
+          String(text || '').split('\n').forEach(para => {
+            const trimmed = para.trim();
+            if (!trimmed) return;
+            const words = trimmed.split(/\s+/);
+            let line = '';
+            words.forEach(w => {
+              const test = line ? line + ' ' + w : w;
+              if (c.measureText(test).width > maxW && line) {
+                out.push(line);
+                line = w;
+              } else {
+                line = test;
+              }
+            });
+            if (line) out.push(line);
+          });
+          return out;
+        }
+
+        function drawCoverImg(c, im, x, y, size, radius) {
+          c.save();
+          rr(c, x, y, size, size, radius);
+          c.clip();
+          c.fillStyle = '#F3F4F6';
+          c.fillRect(x, y, size, size);
+          const nw = im.naturalWidth, nh = im.naturalHeight;
+          const sq = Math.min(nw, nh);
+          const sx = (nw - sq) / 2;
+          const sy = (nh - sq) / 2;
+          c.drawImage(im, sx, sy, sq, sq, x, y, size, size);
+          c.restore();
+        }
+
+        function drawContainImg(c, im, x, y, size) {
+          const nw = im.naturalWidth, nh = im.naturalHeight;
+          const scale = Math.min(size / nw, size / nh);
+          const dw = nw * scale, dh = nh * scale;
+          c.drawImage(im, x + (size - dw) / 2, y + (size - dh) / 2, dw, dh);
+        }
+
+        const pages = [];
+        let canvas = null, ctx = null, curY = MT;
+
+        function newPage() {
+          canvas = document.createElement('canvas');
+          canvas.width = PW;
+          canvas.height = PH;
+          ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, PW, PH);
+          pages.push(canvas);
+          curY = MT;
+        }
+
+        function ensureSpace(h) {
+          if (curY + h > MAX_Y && curY > MT + 40) newPage();
+        }
+
+        newPage();
+
+        // --- HERO HEADER ---
+        const heroH = 172;
+        ctx.save();
+        rr(ctx, MX, curY, CW, heroH, 24);
+        ctx.fillStyle = '#1F242B';
+        ctx.fill();
+        ctx.clip();
+        ctx.fillStyle = '#E08E79';
+        ctx.fillRect(MX, curY + heroH - 7, CW, 7);
+        ctx.restore();
+
+        // Logo tile
+        rr(ctx, MX + 28, curY + 26, 114, 114, 18);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        if (logoImg) {
+          try { drawContainImg(ctx, logoImg, MX + 36, curY + 34, 98); } catch (e) {}
+        }
+
+        // Date badge (right)
+        const dateStr = formatDateRu(state.header.date);
+        let heroTextRight = MX + CW - 28;
+        if (dateStr) {
+          ctx.font = '800 24px ' + FONT;
+          const dw = Math.max(150, ctx.measureText(dateStr).width + 44);
+          const dx = MX + CW - 28 - dw;
+          const dy = curY + 42;
+          rr(ctx, dx, dy, dw, 84, 18);
+          ctx.fillStyle = 'rgba(224,142,121,0.18)';
+          ctx.fill();
+          ctx.strokeStyle = '#E08E79';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#F8D4C9';
+          ctx.font = '700 13px ' + FONT;
+          ctx.fillText('ДАТА', dx + dw / 2, dy + 28);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 24px ' + FONT;
+          ctx.fillText(dateStr, dx + dw / 2, dy + 62);
+          ctx.textAlign = 'left';
+          heroTextRight = dx - 20;
+        }
+
+        const tx = MX + 168;
+        ctx.fillStyle = '#E08E79';
+        ctx.font = '700 15px ' + FONT;
+        ctx.fillText('VETAL CHEF  •  КЕЙТЕРИНГ', tx, curY + 54);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '800 32px ' + FONT;
+        ctx.fillText('Коммерческое предложение', tx, curY + 98, heroTextRight - tx);
+        ctx.fillStyle = '#D1D5DB';
+        ctx.font = '500 17px ' + FONT;
+        ctx.fillText('Авторские гастробоксы и фуршетное меню с готовой подачей', tx, curY + 130, heroTextRight - tx);
+
+        curY += heroH + 22;
+
+        // --- INFO CARDS GRID ---
+        const infoFields = [
+          ['ДАТА', dateStr],
+          ['ВРЕМЯ НАЧАЛА', state.header.start_time],
+          ['ГОТОВНОСТЬ', state.header.ready_time],
+          ['ГОСТЕЙ', state.header.guests ? state.header.guests + ' чел.' : ''],
+          ['ЗАКАЗЧИК', state.header.name],
+          ['ПОВОД', state.header.format],
+          ['АДРЕС', state.header.address],
+          ['МЕНЕДЖЕР', state.header.manager],
+        ].filter(([, v]) => v && String(v).trim() !== '');
+
+        if (infoFields.length) {
+          const cols = Math.min(4, infoFields.length);
+          const gap = 12;
+          const cellW = (CW - gap * (cols - 1)) / cols;
+          const cellH = 68;
+          const rows = Math.ceil(infoFields.length / cols);
+          ensureSpace(rows * (cellH + gap) + 12);
+          infoFields.forEach(([lbl, val], i) => {
+            const col = i % cols;
+            const row = Math.floor(i / cols);
+            const bx = MX + col * (cellW + gap);
+            const by = curY + row * (cellH + gap);
+            rr(ctx, bx, by, cellW, cellH, 14);
+            ctx.fillStyle = '#F9FAFB';
+            ctx.fill();
+            ctx.strokeStyle = '#E5E7EB';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.fillStyle = '#9CA3AF';
+            ctx.font = '700 13px ' + FONT;
+            ctx.fillText(lbl, bx + 16, by + 24, cellW - 32);
+            ctx.fillStyle = '#111827';
+            ctx.font = '700 18px ' + FONT;
+            ctx.fillText(String(val), bx + 16, by + 50, cellW - 32);
+          });
+          curY += rows * (cellH + gap) + 14;
+        }
+
+        // Helper to measure a dish card height
+        function measureCard(item) {
+          const lines = (item.name || '').split('\n');
+          const title = lines[0] || '';
+          const desc = lines.slice(1).join('\n').trim();
+          const imgUrl = item.image || photoById[item.id] || photoByName[title.trim().toLowerCase()] || '';
+          const hasImg = !!(imgUrl && imgCache[imgUrl]);
+          const textW = CW - 36 - (hasImg ? 172 : 0);
+          ctx.font = '700 20px ' + FONT;
+          const titleLines = wrapText(ctx, title, textW);
+          ctx.font = '400 16px ' + FONT;
+          const descLines = desc ? wrapText(ctx, desc, textW) : [];
+          const textH = titleLines.length * 26 + (descLines.length ? 6 + descLines.length * 22 : 0) + 20 + 42;
+          const h = Math.max(hasImg ? 178 : 112, textH + 28);
+          return { title, desc, imgUrl, hasImg, textW, titleLines, descLines, h };
+        }
+
+        function drawCard(item, m) {
+          rr(ctx, MX, curY, CW, m.h, 18);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.strokeStyle = '#E5E7EB';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          let textX = MX + 20;
+          if (m.hasImg) {
+            try { drawCoverImg(ctx, imgCache[m.imgUrl], MX + 16, curY + 16, 146, 14); } catch (e) {}
+            textX = MX + 186;
+          }
+
+          let ty = curY + 34;
+          ctx.fillStyle = '#111827';
+          ctx.font = '700 20px ' + FONT;
+          m.titleLines.forEach(ln => {
+            ctx.fillText(ln, textX, ty, m.textW);
+            ty += 26;
+          });
+          if (m.descLines.length) {
+            ty += 4;
+            ctx.fillStyle = '#4B5563';
+            ctx.font = '400 16px ' + FONT;
+            m.descLines.forEach(ln => {
+              ctx.fillText(ln, textX, ty, m.textW);
+              ty += 22;
+            });
+          }
+
+          // Dashed divider + bottom pills & total
+          const footY = curY + m.h - 46;
+          ctx.save();
+          ctx.setLineDash([6, 5]);
+          ctx.strokeStyle = '#E5E7EB';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(textX, footY);
+          ctx.lineTo(MX + CW - 20, footY);
+          ctx.stroke();
+          ctx.restore();
+
+          let px = textX;
+          const py = footY + 10;
+          function drawPill(txt, bg, borderCol, fg, bold) {
+            ctx.font = (bold ? '700' : '600') + ' 15px ' + FONT;
+            const pw = ctx.measureText(txt).width + 20;
+            rr(ctx, px, py, pw, 28, 8);
+            ctx.fillStyle = bg;
+            ctx.fill();
+            if (borderCol) { ctx.strokeStyle = borderCol; ctx.lineWidth = 1.2; ctx.stroke(); }
+            ctx.fillStyle = fg;
+            ctx.fillText(txt, px + 10, py + 19);
+            px += pw + 10;
+          }
+          if (item.weight) drawPill(item.weight + ' г', '#F3F4F6', null, '#4B5563', false);
+          drawPill('× ' + item.qty, '#FDF2EF', '#F5D5CC', '#1F2937', true);
+          ctx.fillStyle = '#6B7280';
+          ctx.font = '500 15px ' + FONT;
+          ctx.fillText(fmtMoney(item.price) + ' / шт', px + 2, py + 19);
+
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#111827';
+          ctx.font = '800 21px ' + FONT;
+          ctx.fillText(fmtMoney(item.price * item.qty), MX + CW - 20, py + 21);
+          ctx.textAlign = 'left';
+
+          curY += m.h + 14;
+        }
+
+        function drawCatHeader(title, countText, bg, stripe, fg, countFg) {
+          const h = 48;
+          ctx.save();
+          rr(ctx, MX, curY, CW, h, 10);
+          ctx.fillStyle = bg;
+          ctx.fill();
+          ctx.clip();
+          ctx.fillStyle = stripe;
+          ctx.fillRect(MX, curY, 7, h);
+          ctx.restore();
+          ctx.fillStyle = fg;
+          ctx.font = '800 18px ' + FONT;
+          ctx.fillText(title.toUpperCase(), MX + 22, curY + 31, CW - 140);
+          if (countText) {
+            ctx.textAlign = 'right';
+            ctx.fillStyle = countFg;
+            ctx.font = '700 15px ' + FONT;
+            ctx.fillText(countText, MX + CW - 18, curY + 30);
+            ctx.textAlign = 'left';
+          }
+          curY += h + 12;
+        }
+
+        // --- MENU GROUPS ---
+        const groups = [];
+        kItems.forEach(item => {
+          let g = groups.find(x => x.category === item.category);
+          if (!g) { g = { category: item.category, items: [] }; groups.push(g); }
+          g.items.push(item);
+        });
+
+        groups.forEach(g => {
+          const firstM = measureCard(g.items[0]);
+          // Keep category header glued to its first card
+          ensureSpace(48 + 12 + firstM.h + 14);
+          drawCatHeader(g.category, g.items.length + ' поз.', '#FDF2EF', '#E08E79', '#8F3D2A', '#B85F49');
+          drawCard(g.items[0], firstM);
+          for (let i = 1; i < g.items.length; i++) {
+            const m = measureCard(g.items[i]);
+            ensureSpace(m.h + 14);
+            drawCard(g.items[i], m);
+          }
+          curY += 6;
+        });
+
+        // --- SERVICES ---
+        const pdfServices = [];
+        if (t.transport > 0) pdfServices.push({ name: 'Транспортные расходы', qty: 1, weight: 'услуга', price: t.transport });
+        cItems.forEach(item => pdfServices.push({ name: item.name, qty: item.qty || 1, weight: item.weight || 'услуга', price: item.price || 0 }));
+
+        if (pdfServices.length) {
+          const rowH = 50;
+          const blockH = 48 + 12 + pdfServices.length * rowH + 18;
+          ensureSpace(blockH);
+          drawCatHeader('Дополнительные услуги', '', '#F3F4F6', '#374151', '#1F2937', '#6B7280');
+          rr(ctx, MX, curY, CW, pdfServices.length * rowH, 16);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.strokeStyle = '#E5E7EB';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          pdfServices.forEach((srv, idx) => {
+            const ry = curY + idx * rowH;
+            if (idx > 0) {
+              ctx.strokeStyle = '#F3F4F6';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.moveTo(MX + 16, ry);
+              ctx.lineTo(MX + CW - 16, ry);
+              ctx.stroke();
+            }
+            ctx.fillStyle = '#111827';
+            ctx.font = '700 18px ' + FONT;
+            ctx.fillText(String(srv.name), MX + 22, ry + 31, CW - 320);
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#6B7280';
+            ctx.font = '500 16px ' + FONT;
+            ctx.fillText(srv.qty + ' ' + srv.weight, MX + CW - 210, ry + 31);
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#111827';
+            ctx.font = '800 18px ' + FONT;
+            ctx.fillText(fmtMoney(srv.price * srv.qty), MX + CW - 22, ry + 31);
+            ctx.textAlign = 'left';
+          });
+          curY += pdfServices.length * rowH + 20;
+        }
+
+        // --- TOTAL SUMMARY ---
+        const totH = 186;
+        ensureSpace(totH + 20 + 132);
+        rr(ctx, MX, curY, CW, totH, 22);
+        ctx.fillStyle = '#1F242B';
+        ctx.fill();
+
+        ctx.font = '500 18px ' + FONT;
+        ctx.fillStyle = '#D1D5DB';
+        ctx.fillText('Итого по кухне', MX + 32, curY + 46);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '700 19px ' + FONT;
+        ctx.fillText(fmtMoney(t.kitchen), MX + CW - 32, curY + 46);
+        ctx.textAlign = 'left';
+
+        ctx.font = '500 18px ' + FONT;
+        ctx.fillStyle = '#D1D5DB';
+        ctx.fillText('Дополнительные услуги', MX + 32, curY + 80);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '700 19px ' + FONT;
+        ctx.fillText(fmtMoney(t.servicesTotal), MX + CW - 32, curY + 80);
+        ctx.textAlign = 'left';
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(MX + 32, curY + 100);
+        ctx.lineTo(MX + CW - 32, curY + 100);
+        ctx.stroke();
+
+        ctx.fillStyle = '#E08E79';
+        ctx.font = '800 18px ' + FONT;
+        ctx.fillText('ИТОГО ПО МЕРОПРИЯТИЮ', MX + 32, curY + 136);
+        ctx.fillStyle = '#9CA3AF';
+        ctx.font = '500 16px ' + FONT;
+        ctx.fillText('На человека: ' + fmtMoney(t.perGuest), MX + 32, curY + 162);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '800 38px ' + FONT;
+        ctx.fillText(fmtMoney(t.total), MX + CW - 32, curY + 150);
+        ctx.textAlign = 'left';
+
+        curY += totH + 20;
+
+        // --- FOOTER CONTACTS ---
+        const footH = 132;
+        ensureSpace(footH);
+        rr(ctx, MX, curY, CW, footH, 18);
+        ctx.fillStyle = '#FDF2EF';
+        ctx.fill();
+        ctx.strokeStyle = '#F5D5CC';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        const fcx = MX + CW / 2;
+        ctx.fillStyle = '#8F3D2A';
+        ctx.font = '800 18px ' + FONT;
+        ctx.fillText('Сделать заказ — звонки и мессенджеры', fcx, curY + 34);
+        ctx.fillStyle = '#374151';
+        ctx.font = '600 17px ' + FONT;
+        ctx.fillText('8 (958) 269-28-88 — руководитель службы кейтеринга, Антон Резепин', fcx, curY + 62, CW - 40);
+        ctx.fillText('8 (988) 586-28-88 — основатель и бренд-шеф, Виталий Сурин', fcx, curY + 86, CW - 40);
+        ctx.fillStyle = '#6B7280';
+        ctx.font = '500 15px ' + FONT;
+        ctx.fillText('Авторские гастробоксы от победителя Битвы шефов Виталия Сурина', fcx, curY + 114, CW - 40);
+        ctx.textAlign = 'left';
+
+        // --- DRAW PAGE NUMBERS ON ALL PAGES & PACK INTO jsPDF ---
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+        const total = pages.length;
+
+        pages.forEach((pCanvas, idx) => {
           const pCtx = pCanvas.getContext('2d');
-          pCtx.fillStyle = '#FFFFFF';
-          pCtx.fillRect(0, 0, pCanvas.width, pCanvas.height);
-          pCtx.drawImage(fullCanvas, 0, y0, fullCanvas.width, sh, 0, 0, fullCanvas.width, sh);
-          const imgData = pCanvas.toDataURL('image/jpeg', 0.90);
-          const hMm = sh / pxPerMm;
-          pdf.addImage(imgData, 'JPEG', marginX, marginTop, contentWmm, hMm, undefined, 'FAST');
+          pCtx.strokeStyle = '#E5E7EB';
+          pCtx.lineWidth = 1.5;
+          pCtx.beginPath();
+          pCtx.moveTo(MX, PH - 50);
+          pCtx.lineTo(PW - MX, PH - 50);
+          pCtx.stroke();
+          pCtx.fillStyle = '#78808C';
+          pCtx.font = '500 15px ' + FONT;
+          pCtx.fillText('vetalchef.ru', MX, PH - 26);
+          pCtx.textAlign = 'right';
+          pCtx.fillText((idx + 1) + ' / ' + total, PW - MX, PH - 26);
+          pCtx.textAlign = 'left';
+
+          if (idx > 0) pdf.addPage();
+          pdf.addImage(pCanvas.toDataURL('image/jpeg', 0.88), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
           pCanvas.width = 0;
           pCanvas.height = 0;
-
-          pdf.setDrawColor(229, 231, 235);
-          pdf.setLineWidth(0.2);
-          pdf.line(marginX, pageH - 8.5, pageW - marginX, pageH - 8.5);
-          pdf.setFontSize(8.5);
-          pdf.setTextColor(120, 128, 140);
-          pdf.text('vetalchef.ru', marginX, pageH - 4.5);
-          pdf.text(`${idx + 1} / ${slices.length}`, pageW - marginX, pageH - 4.5, { align: 'right' });
         });
-        fullCanvas.width = 0;
-        fullCanvas.height = 0;
 
-        // 5. Deliver PDF cleanly (iOS Share Sheet / fresh-tap modal; Android/PC direct download)
+        const fname = (state.header.filename || state.header.name || 'smeta_vetal_chef').replace(/[\\/:*?"<>|]/g, '_') + '_для_гостей.pdf';
         if (isIOS) {
           const pdfBlob = pdf.output('blob');
           const pdfFile = new File([pdfBlob], fname, { type: 'application/pdf' });
@@ -1381,7 +1554,6 @@
           }
           if (!shared) {
             mask.remove();
-            host.remove();
             const blobUrl = URL.createObjectURL(pdfBlob);
             const dlg = document.createElement('div');
             dlg.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.62);z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;';
@@ -1416,14 +1588,9 @@
         }
       } catch (e) {
         console.error(e);
-        const msg = e && e.message === 'PDF_TIMEOUT'
-          ? 'PDF собирался слишком долго — попробуйте ещё раз'
-          : 'Ошибка PDF: ' + (e && e.message ? e.message : 'неизвестно');
-        showToast(msg);
+        showToast('Ошибка PDF: ' + (e && e.message ? e.message : 'неизвестно'));
       } finally {
         mask.remove();
-        host.remove();
-        document.querySelectorAll('.html2pdf__overlay').forEach(el => el.remove());
       }
     }
 
