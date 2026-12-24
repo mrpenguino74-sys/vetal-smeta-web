@@ -11,7 +11,8 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <style>
     body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: #F8F7F5; color: #1F2937; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -1037,11 +1038,12 @@
         showToast('Добавьте хотя бы одно блюдо для PDF');
         return;
       }
-      if (typeof html2pdf === 'undefined') {
+      if (typeof html2canvas === 'undefined' || !window.jspdf || !window.jspdf.jsPDF) {
         showToast('Библиотека PDF ещё загружается, попробуйте через секунду');
         return;
       }
 
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       const t = getTotals();
       const kItems = state.cart.filter(i => !i.isCustom).sort((a, b) => a.category.localeCompare(b.category));
       const cItems = state.cart.filter(i => i.isCustom);
@@ -1068,7 +1070,7 @@
         const desc = lines.slice(1).join('\n').trim();
         const imgUrl = item.image || photoById[item.id] || photoByName[title.trim().toLowerCase()] || '';
         return `
-          <div style="display:flex;gap:12px;align-items:stretch;border:1px solid #E5E7EB;border-radius:12px;padding:10px;background:#FFFFFF;page-break-inside:avoid;break-inside:avoid;box-sizing:border-box;">
+          <div data-pdf-block="1" style="display:flex;gap:12px;align-items:stretch;border:1px solid #E5E7EB;border-radius:12px;padding:10px;background:#FFFFFF;box-sizing:border-box;margin-bottom:8px;">
             ${imgUrl ? `
               <div style="width:92px;min-width:92px;height:92px;border-radius:10px;overflow:hidden;background:#F3F4F6;flex-shrink:0;">
                 <img src="${escapeHtml(imgUrl)}" data-crop-square="1" crossorigin="anonymous" style="width:92px;height:92px;display:block;border-radius:10px;" />
@@ -1102,14 +1104,13 @@
         `;
         const firstCard = g.items[0] ? renderCardHtml(g.items[0]) : '';
         const restCards = g.items.slice(1).map(renderCardHtml).join('');
-        // Keep category header glued to its first card so it never orphans at the bottom of a page
         menuBlocksHtml += `
-          <div style="margin-bottom:14px;">
-            <div style="page-break-inside:avoid;break-inside:avoid;margin-bottom:${restCards ? '8px' : '0'};">
+          <div style="margin-bottom:6px;">
+            <div data-pdf-block="1">
               ${headerBar}
               ${firstCard}
             </div>
-            ${restCards ? `<div style="display:flex;flex-direction:column;gap:8px;">${restCards}</div>` : ''}
+            ${restCards}
           </div>
         `;
       });
@@ -1121,7 +1122,7 @@
       let servicesHtml = '';
       if (pdfServices.length > 0) {
         servicesHtml = `
-          <div style="margin-bottom:14px;page-break-inside:avoid;break-inside:avoid;">
+          <div data-pdf-block="1" style="margin-bottom:14px;">
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:6px 12px;background:#F3F4F6;border-left:4px solid #374151;border-radius:0 8px 8px 0;">
               <span style="font-size:11.5px;font-weight:800;letter-spacing:0.04em;color:#1F2937;text-transform:uppercase;">Дополнительные услуги</span>
             </div>
@@ -1154,7 +1155,7 @@
       ].filter(([, val]) => val && String(val).trim() !== '');
 
       const infoHtml = infoFields.length ? `
-        <div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:16px;page-break-inside:avoid;">
+        <div data-pdf-block="1" style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px;">
           ${infoFields.map(([lbl, val]) => `
             <div style="flex:1 1 22%;min-width:130px;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:10px;padding:7px 10px;box-sizing:border-box;">
               <div style="font-size:8.5px;text-transform:uppercase;letter-spacing:0.05em;color:#9CA3AF;font-weight:700;">${escapeHtml(lbl)}</div>
@@ -1167,7 +1168,7 @@
       const container = document.createElement('div');
       container.style.cssText = 'width:716px;background:#ffffff;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;padding:12px 14px;box-sizing:border-box;';
       container.innerHTML = `
-        <div style="background:#1F242B;color:#FFFFFF;border-radius:16px;padding:16px 18px;display:flex;align-items:center;gap:14px;margin-bottom:14px;border-bottom:4px solid #E08E79;box-sizing:border-box;">
+        <div data-pdf-block="1" style="background:#1F242B;color:#FFFFFF;border-radius:16px;padding:16px 18px;display:flex;align-items:center;gap:14px;margin-bottom:14px;border-bottom:4px solid #E08E79;box-sizing:border-box;">
           <div style="width:72px;height:72px;border-radius:12px;background:#FFFFFF;padding:5px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
             <img src="${LOGO_DATA_URI}" style="width:62px;height:62px;object-fit:contain;display:block;" />
           </div>
@@ -1188,7 +1189,7 @@
         ${menuBlocksHtml}
         ${servicesHtml}
 
-        <div style="background:#1F242B;color:#FFFFFF;border-radius:16px;padding:15px 18px;margin-bottom:12px;page-break-inside:avoid;break-inside:avoid;box-sizing:border-box;">
+        <div data-pdf-block="1" style="background:#1F242B;color:#FFFFFF;border-radius:16px;padding:15px 18px;margin-bottom:12px;box-sizing:border-box;">
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#D1D5DB;padding-bottom:6px;">
             <span>Итого по кухне</span>
             <span style="font-weight:700;color:#FFFFFF;">${fmtMoney(t.kitchen)}</span>
@@ -1206,7 +1207,7 @@
           </div>
         </div>
 
-        <div style="background:#FDF2EF;border:1px solid #F5D5CC;border-radius:12px;padding:11px 14px;text-align:center;font-size:10.5px;line-height:1.55;color:#374151;page-break-inside:avoid;break-inside:avoid;box-sizing:border-box;">
+        <div data-pdf-block="1" style="background:#FDF2EF;border:1px solid #F5D5CC;border-radius:12px;padding:11px 14px;text-align:center;font-size:10.5px;line-height:1.55;color:#374151;box-sizing:border-box;">
           <div style="font-weight:800;color:#8F3D2A;margin-bottom:2px;">Сделать заказ — звонки и мессенджеры</div>
           <div><b>8 (958) 269-28-88</b> — руководитель службы кейтеринга, Антон Резепин</div>
           <div><b>8 (988) 586-28-88</b> — основатель и бренд-шеф, Виталий Сурин</div>
@@ -1215,21 +1216,17 @@
       `;
 
       const fname = (state.header.filename || state.header.name || 'smeta_vetal_chef').replace(/[\\/:*?"<>|]/g, '_') + '_для_гостей.pdf';
-      const prevScrollX = window.scrollX || 0;
-      const prevScrollY = window.scrollY || 0;
       const host = document.createElement('div');
-      host.style.cssText = 'position:fixed;top:0;left:0;width:716px;background:#fff;z-index:99998;pointer-events:none;';
+      host.style.cssText = 'position:fixed;top:0;left:0;width:716px;background:#fff;z-index:99990;pointer-events:none;';
       host.appendChild(container);
       const mask = document.createElement('div');
       mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(15,23,42,0.72);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;text-align:center;';
       mask.innerHTML = '<div style="background:#1F242B;color:#FFFFFF;padding:14px 22px;border-radius:14px;font-size:15px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,0.35);">Формирую PDF для гостей</div>';
       document.body.appendChild(host);
       document.body.appendChild(mask);
-      window.scrollTo(0, 0);
 
       try {
-        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        // Center-crop every product photo to an exact 1:1 square via a separate Image probe (prevents img.onload infinite loop on Safari)
+        // 1. Pre-crop every product photo via separate Image probe (no onload loop, no CORS taint)
         const imgs = Array.from(container.querySelectorAll('img[data-crop-square="1"]'));
         await Promise.all(imgs.map(img => new Promise(resolve => {
           let settled = false;
@@ -1281,45 +1278,94 @@
           };
           probe.src = src;
         })));
-        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 120)));
+        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 80)));
 
-        const worker = html2pdf().set({
-          margin: [11, 8, 12, 8],
-          filename: fname,
-          image: { type: 'jpeg', quality: 0.90 },
-          html2canvas: {
-            scale: isIOS ? 1.5 : 2,
+        // 2. Measure block positions in CSS px so pages break cleanly BETWEEN cards
+        const cRect = container.getBoundingClientRect();
+        const blockEnds = Array.from(container.querySelectorAll('[data-pdf-block="1"]')).map(el => ({
+          top: el.getBoundingClientRect().top - cRect.top,
+          bottom: el.getBoundingClientRect().bottom - cRect.top
+        }));
+
+        // 3. Render DOM directly with html2canvas (NO html2pdf invisible overlay!)
+        const renderScale = isIOS ? 1.5 : 2;
+        const fullCanvas = await Promise.race([
+          html2canvas(container, {
+            scale: renderScale,
             backgroundColor: '#ffffff',
             useCORS: true,
             allowTaint: false,
             logging: false,
             scrollX: 0,
             scrollY: 0,
-            x: 0,
-            y: 0,
             width: 716,
             windowWidth: 716,
-          },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-          pagebreak: { mode: ['css', 'legacy'] },
-        }).from(container);
-        const pdf = await Promise.race([
-          worker.toPdf().get('pdf'),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('PDF_TIMEOUT')), 18000))
+          }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('PDF_TIMEOUT')), 20000))
         ]);
-        const totalPages = pdf.internal.getNumberOfPages();
-        const pageW = pdf.internal.pageSize.getWidth();
-        const pageH = pdf.internal.pageSize.getHeight();
-        for (let i = 1; i <= totalPages; i++) {
-          pdf.setPage(i);
+
+        // 4. Slice full canvas cleanly into A4 pages using jsPDF
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+        const pageW = pdf.internal.pageSize.getWidth();   // 210mm
+        const pageH = pdf.internal.pageSize.getHeight();  // 297mm
+        const marginX = 8;
+        const marginTop = 10;
+        const marginBottom = 12;
+        const contentWmm = pageW - marginX * 2;           // 194mm
+        const contentHmm = pageH - marginTop - marginBottom; // 275mm
+        const pxPerMm = fullCanvas.width / contentWmm;
+        const maxSlicePx = Math.floor(contentHmm * pxPerMm);
+        const cssToCanvas = fullCanvas.width / 716;
+
+        const slices = [];
+        let curY = 0;
+        while (curY < fullCanvas.height - 2) {
+          let nextY = Math.min(fullCanvas.height, curY + maxSlicePx);
+          if (nextY < fullCanvas.height) {
+            // Find the lowest block that fits completely inside this slice
+            let bestY = -1;
+            for (const b of blockEnds) {
+              const bTopPx = Math.floor(b.top * cssToCanvas);
+              const bBotPx = Math.ceil(b.bottom * cssToCanvas);
+              if (bTopPx > curY + 20 && bBotPx <= nextY && bBotPx > bestY) {
+                bestY = bBotPx;
+              }
+            }
+            if (bestY > curY + 50) nextY = bestY;
+          }
+          slices.push([curY, nextY]);
+          curY = nextY;
+        }
+
+        slices.forEach(([y0, y1], idx) => {
+          if (idx > 0) pdf.addPage();
+          const sh = y1 - y0;
+          const pCanvas = document.createElement('canvas');
+          pCanvas.width = fullCanvas.width;
+          pCanvas.height = sh;
+          const pCtx = pCanvas.getContext('2d');
+          pCtx.fillStyle = '#FFFFFF';
+          pCtx.fillRect(0, 0, pCanvas.width, pCanvas.height);
+          pCtx.drawImage(fullCanvas, 0, y0, fullCanvas.width, sh, 0, 0, fullCanvas.width, sh);
+          const imgData = pCanvas.toDataURL('image/jpeg', 0.90);
+          const hMm = sh / pxPerMm;
+          pdf.addImage(imgData, 'JPEG', marginX, marginTop, contentWmm, hMm, undefined, 'FAST');
+          pCanvas.width = 0;
+          pCanvas.height = 0;
+
           pdf.setDrawColor(229, 231, 235);
           pdf.setLineWidth(0.2);
-          pdf.line(8, pageH - 8.5, pageW - 8, pageH - 8.5);
+          pdf.line(marginX, pageH - 8.5, pageW - marginX, pageH - 8.5);
           pdf.setFontSize(8.5);
           pdf.setTextColor(120, 128, 140);
-          pdf.text('vetalchef.ru', 8, pageH - 4.5);
-          pdf.text(`${i} / ${totalPages}`, pageW - 8, pageH - 4.5, { align: 'right' });
-        }
+          pdf.text('vetalchef.ru', marginX, pageH - 4.5);
+          pdf.text(`${idx + 1} / ${slices.length}`, pageW - marginX, pageH - 4.5, { align: 'right' });
+        });
+        fullCanvas.width = 0;
+        fullCanvas.height = 0;
+
+        // 5. Deliver PDF cleanly (iOS Share Sheet / fresh-tap modal; Android/PC direct download)
         if (isIOS) {
           const pdfBlob = pdf.output('blob');
           const pdfFile = new File([pdfBlob], fname, { type: 'application/pdf' });
@@ -1330,16 +1376,12 @@
               shared = true;
               showToast('PDF готов к отправке');
             } catch (shareErr) {
-              if (shareErr && shareErr.name === 'AbortError') {
-                shared = true;
-              }
+              if (shareErr && shareErr.name === 'AbortError') shared = true;
             }
           }
           if (!shared) {
-            // Safari expired async tap gesture during html2canvas render — show a fresh-tap modal button!
             mask.remove();
             host.remove();
-            window.scrollTo(prevScrollX, prevScrollY);
             const blobUrl = URL.createObjectURL(pdfBlob);
             const dlg = document.createElement('div');
             dlg.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.62);z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;';
@@ -1374,11 +1416,14 @@
         }
       } catch (e) {
         console.error(e);
-        showToast(e && e.message === 'PDF_TIMEOUT' ? 'PDF собирался слишком долго — попробуйте ещё раз' : 'Ошибка генерации PDF');
+        const msg = e && e.message === 'PDF_TIMEOUT'
+          ? 'PDF собирался слишком долго — попробуйте ещё раз'
+          : 'Ошибка PDF: ' + (e && e.message ? e.message : 'неизвестно');
+        showToast(msg);
       } finally {
         mask.remove();
         host.remove();
-        window.scrollTo(prevScrollX, prevScrollY);
+        document.querySelectorAll('.html2pdf__overlay').forEach(el => el.remove());
       }
     }
 
